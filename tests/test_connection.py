@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import gc
+import itertools
 import logging
 import time
 from typing import Any
@@ -434,7 +435,8 @@ async def test_reconnect_forever_logs_lasting_outage_once(
         nonlocal wait_calls
         wait_calls += 1
         if wait_calls > 1:
-            # the connection is reestablished, stop here
+            # the connection is reestablished, the edge sends data again
+            conn.notify_data_received()
             raise asyncio.CancelledError
         return (set(tasks), set())
 
@@ -460,6 +462,60 @@ async def test_reconnect_forever_logs_lasting_outage_once(
     assert messages == [
         "Connection to host testhost lost",
         "Connection to host testhost reestablished",
+    ]
+
+
+async def test_reconnect_forever_logs_silent_edge_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An edge which accepts the login but sends no data is logged as lost once."""
+    conn, mock_server = _make_conn()
+    callback = MagicMock()
+    conn.rpc_server_task = _pending_task_mock()
+    connects = 0
+    clock = itertools.count(time.time(), CURRENT_DATA_TIMEOUT_SECONDS + 1)
+
+    async def fake_connect() -> None:
+        nonlocal connects
+        connects += 1
+        if connects > 3:
+            raise asyncio.CancelledError
+        conn.rpc_server_task = _pending_task_mock()
+
+    async def fake_close() -> None:
+        if conn.rpc_server_task is not None:
+            conn.rpc_server_task.done.return_value = True
+
+    mock_server.close = AsyncMock(side_effect=fake_close)
+
+    async def fake_wait(tasks, *, timeout=None):
+        return (set(), set(tasks))
+
+    async def fake_sleep(_seconds: float) -> None:
+        pass
+
+    with (
+        caplog.at_level(logging.INFO, logger="openems_client.connection"),
+        patch("openems_client.connection.time.time", side_effect=lambda: next(clock)),
+        patch("asyncio.wait", fake_wait),
+        patch("asyncio.sleep", fake_sleep),
+        patch.object(conn, "connect_to_server", AsyncMock(side_effect=fake_connect)),
+        patch.object(conn, "login_to_server", AsyncMock()),
+    ):
+        conn.enable_reconnect(callback)
+        with contextlib.suppress(asyncio.CancelledError):
+            await conn.reconnect_task
+
+    # three logins without data, the fourth connect ends the test
+    assert connects == 4
+    callback.assert_called_once()
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages == [
+        (
+            "No data updates received from host testhost for 60 seconds. "
+            "Triggering reconnect"
+        ),
+        "Connection to host testhost lost",
     ]
 
 

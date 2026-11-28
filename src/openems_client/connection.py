@@ -96,6 +96,9 @@ class OpenEMSWebSocketConnection:
         self.rpc_server_task: asyncio.Task[Any] | None = None
         self._reconnect_task: asyncio.Task[None] | None = None
         self._last_data_received: float = time.time()
+        # like the availability of the edge, the connection is up while it sends data;
+        # the loss and the recovery are logged once each
+        self._receiving_data: bool = True
 
     async def connect_to_server(self) -> None:
         "Establish websocket connection."
@@ -134,6 +137,9 @@ class OpenEMSWebSocketConnection:
     def notify_data_received(self) -> None:
         """Store the timestamp of the last received data. Used for connection loss detection."""
         self._last_data_received = time.time()
+        if not self._receiving_data:
+            self._receiving_data = True
+            _LOGGER.info("Connection to host %s reestablished", self.conn_url.host)
 
     @property
     def reconnect_task(self) -> asyncio.Task[None] | None:
@@ -145,8 +151,6 @@ class OpenEMSWebSocketConnection:
         connection_lost_callback: Callable[[], None],
         auth_failed_callback: Callable[[], None] | None,
     ) -> None:
-        # log the loss and call the callback only once per outage
-        available = True
         while True:
             # check for an existing connection
             if self.rpc_server_task:
@@ -162,7 +166,8 @@ class OpenEMSWebSocketConnection:
                             > CURRENT_DATA_TIMEOUT_SECONDS
                         ):
                             # treat the connection as lost.
-                            _LOGGER.info(
+                            _LOGGER.log(
+                                logging.INFO if self._receiving_data else logging.DEBUG,
                                 "No data updates received from host %s for %d seconds. Triggering reconnect",
                                 self.conn_url.host,
                                 CURRENT_DATA_TIMEOUT_SECONDS,
@@ -175,8 +180,8 @@ class OpenEMSWebSocketConnection:
                             break
 
             self.rpc_server_task = None
-            if available:
-                available = False
+            if self._receiving_data:
+                self._receiving_data = False
                 _LOGGER.info("Connection to host %s lost", self.conn_url.host)
                 connection_lost_callback()
             await asyncio.sleep(10)
@@ -186,8 +191,8 @@ class OpenEMSWebSocketConnection:
                 _LOGGER.debug("Reconnected to host %s", self.conn_url.host)
                 # connected. Lets login
                 await self.login_to_server()
-                _LOGGER.info("Connection to host %s reestablished", self.conn_url.host)
-                available = True
+                # reestablished is logged when data arrives, see notify_data_received
+                _LOGGER.debug("Logged in to host %s again", self.conn_url.host)
             except OpenEMSAuthError:
                 # retrying with rejected credentials could lock the account
                 _LOGGER.warning(
