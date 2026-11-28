@@ -145,6 +145,8 @@ class OpenEMSWebSocketConnection:
         connection_lost_callback: Callable[[], None],
         auth_failed_callback: Callable[[], None] | None,
     ) -> None:
+        # log the loss and call the callback only once per outage
+        available = True
         while True:
             # check for an existing connection
             if self.rpc_server_task:
@@ -172,10 +174,11 @@ class OpenEMSWebSocketConnection:
                             # Trigger reconnect.
                             break
 
-            # connection lost
-            _LOGGER.info("Connection to host %s lost", self.conn_url.host)
             self.rpc_server_task = None
-            connection_lost_callback()
+            if available:
+                available = False
+                _LOGGER.info("Connection to host %s lost", self.conn_url.host)
+                connection_lost_callback()
             await asyncio.sleep(10)
 
             try:
@@ -184,6 +187,7 @@ class OpenEMSWebSocketConnection:
                 # connected. Lets login
                 await self.login_to_server()
                 _LOGGER.info("Connection to host %s reestablished", self.conn_url.host)
+                available = True
             except OpenEMSAuthError:
                 # retrying with rejected credentials could lock the account
                 _LOGGER.warning(
@@ -194,6 +198,10 @@ class OpenEMSWebSocketConnection:
                     auth_failed_callback()
                 return
             except OpenEMSError:
+                _LOGGER.debug("Reconnect to host %s failed", self.conn_url.host)
+                # a socket without login receives no data, retry from scratch
+                await self.rpc_server.close()
+                self.rpc_server_task = None
                 await asyncio.sleep(10)
             self._last_data_received = time.time()
 

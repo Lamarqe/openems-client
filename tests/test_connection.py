@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import gc
+import logging
 import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -401,6 +402,65 @@ async def test_reconnect_forever_extra_sleep_on_rejected_request() -> None:
 
     assert sleep_calls == [10, 10]
     connect_mock.assert_called_once()
+
+
+async def test_reconnect_forever_logs_lasting_outage_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Failed reconnects during an outage log the loss and call the callback once."""
+    conn, mock_server = _make_conn()
+    callback = MagicMock()
+    conn.rpc_server_task = _done_task_mock()
+    conn.notify_data_received()
+
+    # three failed attempts, the last one with an open socket but a failed login
+    connect_results: list[Exception | None] = [
+        OpenEMSConnectionError("refused"),
+        OpenEMSConnectionError("refused"),
+        None,
+        None,
+    ]
+
+    async def fake_connect() -> None:
+        if error := connect_results.pop(0):
+            raise error
+        conn.rpc_server_task = _pending_task_mock()
+
+    connect_mock = AsyncMock(side_effect=fake_connect)
+    login_mock = AsyncMock(side_effect=[OpenEMSConnectionError("timeout"), {}])
+    wait_calls = 0
+
+    async def fake_wait(tasks, *, timeout=None):
+        nonlocal wait_calls
+        wait_calls += 1
+        if wait_calls > 1:
+            # the connection is reestablished, stop here
+            raise asyncio.CancelledError
+        return (set(tasks), set())
+
+    async def fake_sleep(_seconds: float) -> None:
+        pass
+
+    with (
+        caplog.at_level(logging.INFO, logger="openems_client.connection"),
+        patch("asyncio.wait", fake_wait),
+        patch("asyncio.sleep", fake_sleep),
+        patch.object(conn, "connect_to_server", connect_mock),
+        patch.object(conn, "login_to_server", login_mock),
+    ):
+        conn.enable_reconnect(callback)
+        with contextlib.suppress(asyncio.CancelledError):
+            await conn.reconnect_task
+
+    assert connect_mock.await_count == 4
+    callback.assert_called_once()
+    # the socket without login is closed before the next attempt
+    assert mock_server.close.await_count == 3
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages == [
+        "Connection to host testhost lost",
+        "Connection to host testhost reestablished",
+    ]
 
 
 async def _reconnect_with_rejected_login(
