@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, Literal
 
 ENCODING = "utf-8"
 
@@ -26,6 +26,9 @@ class OpenEMSConfig:
             self.update_groups: list[dict[str, Any]] = json.load(groups_file)
         with (path / "primary_channels.json").open(encoding=ENCODING) as primary_file:
             self.primary_channels: list[dict[str, Any]] = json.load(primary_file)
+        # meaning of energy channels whose unit is no counter, eg capacities
+        with (path / "energy_channels.json").open(encoding=ENCODING) as energy_file:
+            self.energy_channels: list[dict[str, Any]] = json.load(energy_file)
         # spelling of acronyms in display names, by lower case word
         with (path / "acronyms.json").open(encoding=ENCODING) as acronyms_file:
             self.acronyms: dict[str, str] = json.load(acronyms_file)
@@ -102,6 +105,21 @@ class OpenEMSConfig:
             for entry in self.primary_channels
             if re.fullmatch(entry["component_regexp"], component_name)
         )
+
+    def energy_kind(
+        self, component_name: str, channel_name: str
+    ) -> Literal["storage", "counter"] | None:
+        """Return whether an energy channel is a stored energy or a counter."""
+        for entry in self.energy_channels:
+            if not re.fullmatch(entry["component_regexp"], component_name):
+                continue
+            for kind in ("storage", "counter"):
+                if any(
+                    re.fullmatch(pattern, channel_name)
+                    for pattern in entry.get(kind, [])
+                ):
+                    return kind
+        return None
 
     def has_primary_channels(self, component_name: str) -> bool:
         """Return True if the component has at least one primary channel."""

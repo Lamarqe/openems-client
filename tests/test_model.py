@@ -316,7 +316,7 @@ async def test_channel_metadata() -> None:
     ],
 )
 async def test_measurement(type_: str, unit: str, measurement: bool) -> None:
-    """Values with a unit are measurements, unless they are counters."""
+    """Values with a unit are measurements, except counters and energy values."""
     edge = _make_edge(
         {"meter0": {"properties": {}, "channels": [_channel("Value", type_, unit)]}}
     )
@@ -365,6 +365,96 @@ async def test_number_property_units(
 
     number = edge.components[component].channels_of(ChannelKind.NUMBER)[0]
     assert (number.unit, number.quantity) == (unit, quantity)
+
+
+@pytest.mark.parametrize(
+    ("component", "channel", "unit", "expected"),
+    [
+        pytest.param(
+            "ess0",
+            "Capacity",
+            "Wh",
+            (Quantity.ENERGY_STORAGE, False, True),
+            id="capacity",
+        ),
+        pytest.param(
+            "battery0",
+            "Tower1RemainingEnergy",
+            "Wh",
+            (Quantity.ENERGY_STORAGE, False, True),
+            id="remaining_energy",
+        ),
+        pytest.param(
+            "evcs0", "EnergySession", "Wh", (Quantity.ENERGY, True, False), id="session"
+        ),
+        pytest.param(
+            "batteryInverter0",
+            "PvETotal2",
+            "kWh",
+            (Quantity.ENERGY, True, False),
+            id="lifetime_counter",
+        ),
+        pytest.param(
+            "batteryInverter0",
+            "EDischargeDay3",
+            "kWh",
+            (Quantity.ENERGY, True, False),
+            id="daily_counter",
+        ),
+        pytest.param(
+            "battery0",
+            "Tower0AccChargeEnergy",
+            "Wh",
+            (Quantity.ENERGY, True, False),
+            id="accumulated_counter",
+        ),
+        pytest.param(
+            "_sum",
+            "EssDcChargeEnergy",
+            "Wh_Σ",
+            (Quantity.ENERGY, True, False),
+            id="sigma",
+        ),
+        pytest.param(
+            "ctrlGridOptimizedCharge0",
+            "DelayChargePredictedEnergyLeft",
+            "Wh",
+            (Quantity.ENERGY, False, False),
+            id="other_energy",
+        ),
+        pytest.param(
+            "meter0",
+            "EnergySession",
+            "Wh",
+            (Quantity.ENERGY, False, False),
+            id="other_component",
+        ),
+        pytest.param(
+            "meter0",
+            "Capacity",
+            "W",
+            (Quantity.POWER, False, True),
+            id="no_energy_unit",
+        ),
+    ],
+)
+async def test_energy_channel_kind(
+    component: str,
+    channel: str,
+    unit: str,
+    expected: tuple[Quantity, bool, bool],
+) -> None:
+    """Test energy channels are classified as stored energy, counter or other energy."""
+    edge = _make_edge(
+        {
+            component: {
+                "properties": {},
+                "channels": [_channel(channel, "INTEGER", unit)],
+            }
+        }
+    )
+    handler = edge.components[component].channels_of(ChannelKind.SENSOR)[0]
+    assert (handler.quantity, handler.cumulative, handler.measurement) == expected
 
 
 async def test_option_keys_and_values() -> None:

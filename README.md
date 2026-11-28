@@ -167,9 +167,9 @@ Every channel provides:
 | `key` | snake_case channel name without the `_Property` prefix, eg `charge_mode` |
 | `display_name` | readable English name without the `_Property` prefix, eg `Max DC charge power`; numbers keep their value (`Tower 0 cell 2 voltage`), acronyms are spelled as in `config/acronyms.json` |
 | `unit` | normalised unit, eg `Wh` for `Wh_Σ`, `°C` for `C` and `°dC` (values divided by 10); `None` without unit. OpenEMS reports properties without unit, the units of number properties come from `config/number_properties.json` |
-| `quantity` | `openems_client.model.Quantity`, eg `ENERGY`, `STATE_OF_CHARGE` |
-| `cumulative` | the value is a counter which only increases (`_Σ` units) |
-| `measurement` | the value is measured, eg a power or temperature: it has a unit and is no counter. Numbers without unit are codes, IDs or settings |
+| `quantity` | `openems_client.model.Quantity`, eg `ENERGY`, `STATE_OF_CHARGE`. Stored energy like battery capacities is `ENERGY_STORAGE` (`config/energy_channels.json`) |
+| `cumulative` | the value is a counter which only increases or restarts at 0 (`_Σ` units, and the counters in `config/energy_channels.json`, eg energy per charging session) |
+| `measurement` | the value is measured, eg a power or temperature: it has a unit and is no counter. Numbers without unit are codes, IDs or settings, other energy values (eg forecasts) are no measurement either |
 | `primary` | one of the main channels of the component (`config/primary_channels.json`) |
 | `severity` | level of state channels which signal a problem |
 | `option_keys` | snake_case keys of the options of `ENUM_SENSOR` and `SELECT` channels. The OpenEMS option "Undefined" is no key, its value is `None` |

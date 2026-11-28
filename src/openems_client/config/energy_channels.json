@@ -1,0 +1,24 @@
+[
+  {
+    "component_regexp": ".*",
+    "storage": [
+      "Capacity",
+      "EssCapacity",
+      "MeasuredCapacity",
+      "Tower\\d+RemainingEnergy"
+    ],
+    "counter": [
+      "(Ct2|Pv)?ETotal\\w*",
+      "(Pv)?EDay\\w*",
+      "E(Load|Charge|Discharge)Day\\d*",
+      "EBattery(Charge|Discharge)\\d*",
+      "Tower\\d+Acc(Charge|Discharge)Energy"
+    ]
+  },
+  {
+    "component_regexp": "evcs\\d+",
+    "counter": [
+      "EnergySession"
+    ]
+  }
+]

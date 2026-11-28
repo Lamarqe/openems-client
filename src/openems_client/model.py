@@ -37,6 +37,8 @@ class Quantity(StrEnum):
     CURRENT = "current"
     DURATION = "duration"
     ENERGY = "energy"
+    # energy held by a storage, eg the capacity of a battery
+    ENERGY_STORAGE = "energy_storage"
     FREQUENCY = "frequency"
     PERCENTAGE = "percentage"
     POWER = "power"
