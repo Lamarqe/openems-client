@@ -172,7 +172,7 @@ Every channel provides:
 | `measurement` | the value is measured, eg a power or temperature: it has a unit and is no counter. Numbers without unit are codes, IDs or settings |
 | `primary` | one of the main channels of the component (`config/primary_channels.json`) |
 | `severity` | level of state channels which signal a problem |
-| `option_keys` | snake_case keys of the options of `ENUM_SENSOR` and `SELECT` channels |
+| `option_keys` | snake_case keys of the options of `ENUM_SENSOR` and `SELECT` channels. The OpenEMS option "Undefined" is no key, its value is `None` |
 | `value` | current value; the option key for enums, a `bool` for binary sensors and switches |
 | `available` | the edge is connected and sends channel data |
 | `add_listener(cb)` | call `cb` on value and availability changes, subscribes the channel at the edge |

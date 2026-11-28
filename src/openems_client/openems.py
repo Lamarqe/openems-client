@@ -65,6 +65,7 @@ class RestDetails(NamedTuple):
 CONFIG: OpenEMSConfig = OpenEMSConfig()
 
 META_VERSION_CHANNEL = "_meta/Version"
+UNDEFINED_OPTION_KEY = "undefined"
 
 # value of a channel as received from the backend
 type BackendValue = str | int | float | None
@@ -173,8 +174,11 @@ class OpenEMSChannel(OpenEMSDataHandler):
         self._option_keys_by_value: dict[int, str] = {}
         if channel_json.get("category") == "ENUM" and options is not None:
             self.options = {v: k for k, v in options.items()}
+            # "Undefined" marks a channel without value, it is reported as None
             self._option_keys_by_value = {
-                v: to_snake_case(k) for k, v in options.items()
+                v: key
+                for k, v in options.items()
+                if (key := to_snake_case(k)) != UNDEFINED_OPTION_KEY
             }
             self.option_keys = list(dict.fromkeys(self._option_keys_by_value.values()))
         self.kind = self._channel_kind(channel_json)

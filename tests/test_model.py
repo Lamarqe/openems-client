@@ -406,6 +406,45 @@ async def test_option_keys_are_unique() -> None:
     assert state.option_keys == ["off", "on"]
 
 
+@pytest.mark.parametrize(
+    ("options", "undefined_value", "expected_keys"),
+    [
+        pytest.param(
+            {"Undefined": -1, "Off": 0, "On": 1}, -1, ["off", "on"], id="undefined"
+        ),
+        pytest.param(
+            {"UNDEFINED": -1, "OFF": 0, "ON": 1}, -1, ["off", "on"], id="upper_case"
+        ),
+        pytest.param(
+            {"Undefined": -2, "None": -1, "On": 1},
+            -2,
+            ["none", "on"],
+            id="other_value",
+        ),
+    ],
+)
+async def test_undefined_option_is_none(
+    options: dict[str, int], undefined_value: int, expected_keys: list[str]
+) -> None:
+    """Test the undefined option is no option key and its value is None."""
+    edge = _make_edge(
+        {
+            "meter0": {
+                "properties": {},
+                "channels": [
+                    _channel("State", "INTEGER", category="ENUM", options=options)
+                ],
+            }
+        }
+    )
+    state = edge.components["meter0"].channels_of(ChannelKind.ENUM_SENSOR)[0]
+    assert state.option_keys == expected_keys
+    state.handle_data_update("meter0/State", 1)
+    assert state.value == "on"
+    state.handle_data_update("meter0/State", undefined_value)
+    assert state.value is None
+
+
 async def test_update_value_converts_to_backend_value() -> None:
     """Test writable channels convert option keys and times before sending."""
     edge = _make_edge(EVCS_CONFIG)
