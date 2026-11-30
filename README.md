@@ -268,6 +268,37 @@ with the injected session, once per latest version.
 | `CONN_TYPE_WEB_FENECON` | FENECON portal | `wss://portal.fenecon.de/openems-backend-ui2` |
 | `CONN_TYPE_CUSTOM_URL` | Any websocket URL | as given in `url` |
 
+## Testing applications
+
+`openems_client.testing` runs a real `OpenEMSBackend` without an OpenEMS system,
+so tests get the channel classification of the library from an edge
+configuration, while a `FakeConnection` takes the place of the websocket:
+
+```python
+from openems_client.openems import OpenEMSBackend
+from openems_client.testing import EdgeRequest, FakeConnection
+
+connection = FakeConnection(edge_id="0", host="192.0.2.1")
+backend = OpenEMSBackend(connection, "0", False, components)
+backend.start()
+
+connection.push_current_data({"_sum/GridActivePower": 1500})  # values of the edge
+connection.lose_connection()  # channels become unavailable until the next data
+connection.reject_login()  # calls the auth_failed_callback of backend.start()
+
+connection.set_result("getSystemUpdateState", {"updated": {"version": "2026.11.1"}})
+connection.set_result("getSystemUpdateState", OpenEMSConnectionError("down"))  # raised
+connection.requests  # [EdgeRequest(method="updateComponentConfig", params={...}), ...]
+
+await backend.stop()
+assert connection.stopped
+```
+
+Requests without a configured result are answered with `{}`. For requests to a
+component (`componentJsonApi`), `set_result` and `requests` use the method of the
+request to the component. Use only these methods in tests: the attributes the
+backend uses on the connection may change with any release.
+
 ## Development
 
 ```bash
