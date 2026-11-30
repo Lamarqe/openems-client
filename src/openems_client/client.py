@@ -45,7 +45,9 @@ class OpenEMSClient:
 
     Long running usage: connect, read the edge configuration and create the
     backend with create_backend(). The backend then owns the connection,
-    backend.stop() closes it.
+    backend.stop() closes it. The read methods, eg check_edge_config(), can still
+    be used while the backend runs: they share its connection and replies are
+    matched by request ID. After backend.stop() they raise OpenEMSConnectionError.
     """
 
     def __init__(
