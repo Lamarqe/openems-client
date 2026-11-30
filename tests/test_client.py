@@ -8,7 +8,11 @@ from openems_client.client import EdgeInfo, LoginInfo, OpenEMSClient
 from openems_client.connection import ConnectionProperties, OpenEMSConfigReader
 from openems_client.const import CONN_TYPE_DIRECT_EDGE
 from openems_client.edge_config import EdgeConfigChange
-from openems_client.exceptions import OpenEMSAuthError, OpenEMSConnectionError
+from openems_client.exceptions import (
+    OpenEMSAuthError,
+    OpenEMSConnectionError,
+    OpenEMSError,
+)
 
 CONN_PROPS = ConnectionProperties(
     host="192.0.2.1",
@@ -111,7 +115,7 @@ async def test_read_edge_hostname(multi_edge: bool, hostname: str) -> None:
 async def test_read_and_check_edge_config() -> None:
     """Reading and checking the configuration use the reader for the given edge."""
     client = _client()
-    components = {"meter0": {"channels": []}}
+    components = {"_host": {"Hostname": "fems1"}, "meter0": {"channels": []}}
     result = (components, EdgeConfigChange())
     with (
         patch.object(
@@ -129,6 +133,46 @@ async def test_read_and_check_edge_config() -> None:
         assert await client.check_edge_config("0", components) == result
 
     check.assert_awaited_once_with(components)
+
+
+async def test_read_and_check_edge_config_without_hostname() -> None:
+    """A configuration without the hostname is incomplete, it identifies the edge."""
+    client = _client()
+    components = {"_host": {"channels": []}}
+    with (
+        patch.object(
+            OpenEMSConfigReader,
+            "read_edge_components",
+            AsyncMock(return_value=components),
+        ),
+        patch.object(
+            OpenEMSConfigReader,
+            "check_edge_components",
+            AsyncMock(return_value=(components, EdgeConfigChange())),
+        ),
+    ):
+        with pytest.raises(OpenEMSError, match="hostname"):
+            await client.read_edge_config("0")
+        with pytest.raises(OpenEMSError, match="hostname"):
+            await client.check_edge_config("0", components)
+
+
+async def test_read_edge_hostname_without_hostname() -> None:
+    """An edge which does not report its hostname raises OpenEMSError."""
+    client = _client()
+    await client.connect()
+    with (
+        patch.object(
+            OpenEMSConfigReader, "read_edge_config", AsyncMock(return_value={})
+        ),
+        patch.object(
+            OpenEMSConfigReader,
+            "get_channel_values_via_websocket",
+            AsyncMock(return_value={}),
+        ),
+        pytest.raises(OpenEMSError, match="hostname"),
+    ):
+        await client.read_edge_hostname("0")
 
 
 async def test_create_backend_takes_over_connection() -> None:

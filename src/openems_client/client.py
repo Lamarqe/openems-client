@@ -11,7 +11,8 @@ from .connection import (
     OpenEMSConfigReader,
     OpenEMSWebSocketConnection,
 )
-from .edge_config import EdgeConfigChange
+from .edge_config import EdgeConfigChange, edge_hostname
+from .exceptions import OpenEMSError
 from .openems import OpenEMSBackend
 
 
@@ -112,7 +113,9 @@ class OpenEMSClient:
         # the edge configuration is read to verify that the edge is running
         await reader.read_edge_config()
         data = await reader.get_channel_values_via_websocket(["_host/Hostname"])
-        hostname: str = data["_host/Hostname"]
+        hostname: str | None = data.get("_host/Hostname")
+        if hostname is None:
+            raise OpenEMSError("The edge did not report its hostname")
         if self.login.multi_edge:
             hostname += " " + edge_id
         return hostname
@@ -120,22 +123,28 @@ class OpenEMSClient:
     async def read_edge_config(self, edge_id: str) -> dict[str, Any]:
         """Read the components of the edge including their channels.
 
-        Takes one request per component, so callers usually cache the result.
+        Takes one request per component, so callers usually cache the result. Raise
+        OpenEMSError if the hostname of the edge is missing, as it identifies the edge.
         """
-        return await OpenEMSConfigReader(
+        components = await OpenEMSConfigReader(
             self.connection, edge_id
         ).read_edge_components()
+        _require_hostname(components)
+        return components
 
     async def check_edge_config(
         self, edge_id: str, cached: dict[str, Any]
     ) -> tuple[dict[str, Any], EdgeConfigChange]:
         """Read the edge configuration again and compare it with a cached one.
 
-        See OpenEMSConfigReader.check_edge_components.
+        See OpenEMSConfigReader.check_edge_components. EdgeConfigChange.hostname
+        reports a changed hostname. Raise OpenEMSError if the hostname is missing.
         """
-        return await OpenEMSConfigReader(
+        components, change = await OpenEMSConfigReader(
             self.connection, edge_id
         ).check_edge_components(cached)
+        _require_hostname(components)
+        return components, change
 
     def create_backend(
         self, edge_id: str, components: dict[str, Any]
@@ -168,3 +177,8 @@ class OpenEMSClient:
     ) -> None:
         """Close the connection."""
         await self.close()
+
+
+def _require_hostname(components: dict[str, Any]) -> None:
+    if edge_hostname(components) is None:
+        raise OpenEMSError("The edge did not report its hostname")

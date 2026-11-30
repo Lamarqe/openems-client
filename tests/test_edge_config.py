@@ -118,6 +118,21 @@ def test_changed_factory() -> None:
     assert change.changed == {"meter0"}
 
 
+def test_changed_hostname() -> None:
+    """A changed hostname is reported, but is no structural change."""
+    change = edge_config_change(CONFIG, _modified(_host__Hostname="openems2"))
+    assert change.hostname == "openems2"
+    assert not change
+
+
+def test_unchanged_hostname() -> None:
+    """The hostname is only reported when it changed."""
+    assert (
+        edge_config_change(CONFIG, _modified(ess0__factoryId="Ess.Other")).hostname
+        is None
+    )
+
+
 async def test_check_edge_components() -> None:
     """The edge configuration is read again and compared with the cached one."""
     reader = OpenEMSConfigReader(MagicMock(), "0")

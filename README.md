@@ -85,11 +85,15 @@ whether the cached configuration is still current, read it again and compare:
 components, change = await client.check_edge_config(edge_id, cached)
 if change:  # components added, removed or changed (factoryId or channels)
     print(change.added, change.removed, change.changed)
+if change.hostname is not None:  # the edge reports another hostname
+    print(change.hostname)
 ```
 
 Property values and aliases are not part of the change, as they are provided by
-the `_Property` channels. If the channels of a component cannot be read, an
-`OpenEMSError` is raised instead of reporting the component as removed.
+the `_Property` channels. A changed hostname is reported in `change.hostname`, it
+is no structural change. If the channels of a component cannot be read, or the
+edge does not report its hostname, an `OpenEMSError` is raised instead of
+reporting an incomplete configuration.
 
 ### Errors
 
