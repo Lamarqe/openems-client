@@ -33,11 +33,13 @@ def is_fems(
     """Return True if the edge is a FEMS.
 
     Besides the FEMS connection types, a FEMS reports to the FENECON backend and is
-    named fems<number> by FENECON.
+    named fems<number> by FENECON. hostname may also be the identifier returned by
+    OpenEMSClient.read_edge_hostname(), which carries the edge ID on multi edge
+    backends ("<hostname> <edge id>").
     """
     if connection_type in _FEMS_CONNECTION_TYPES:
         return True
-    if _FEMS_HOSTNAME.fullmatch(hostname):
+    if _FEMS_HOSTNAME.fullmatch(hostname.split(" ", 1)[0]):
         return True
     for component in component_config.values():
         if component.get("factoryId") != _BACKEND_FACTORY:

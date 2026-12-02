@@ -78,6 +78,12 @@ CHANGELOG: list[dict[str, Any]] = [
         ),
         pytest.param(CONN_TYPE_LOCAL_OPENEMS, "openems", {}, False, id="openems"),
         pytest.param(CONN_TYPE_DIRECT_EDGE, "femsbox", {}, False, id="hostname_prefix"),
+        pytest.param(
+            CONN_TYPE_LOCAL_OPENEMS, "fems57988 0", {}, True, id="fems_with_edge_id"
+        ),
+        pytest.param(
+            CONN_TYPE_LOCAL_OPENEMS, "openems 0", {}, False, id="openems_with_edge_id"
+        ),
     ],
 )
 def test_is_fems(
