@@ -8,7 +8,7 @@ from typing import Any
 from yarl import URL
 
 from .const import CONN_TYPE_LOCAL_FEMS, CONN_TYPE_WEB_FENECON
-from .helpers import base_hostname
+from .helpers import FEMS_HOSTNAME, base_hostname
 
 FENECON = "FENECON"
 FEMS_CHANGELOG_URL = "https://fenecon.de/fems-changelog"
@@ -16,7 +16,6 @@ FEMS_PORTAL_CHANGELOG_PAGE = "https://portal.fenecon.de/_/changelog"
 OPENEMS_RELEASES_URL = "https://github.com/OpenEMS/openems/releases"
 
 _FEMS_CONNECTION_TYPES = (CONN_TYPE_LOCAL_FEMS, CONN_TYPE_WEB_FENECON)
-_FEMS_HOSTNAME = re.compile(r"fems\d+")
 _BACKEND_FACTORY = "Controller.Api.Backend"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _LINK = re.compile(
@@ -40,7 +39,7 @@ def is_fems(
     """
     if connection_type in _FEMS_CONNECTION_TYPES:
         return True
-    if _FEMS_HOSTNAME.fullmatch(base_hostname(hostname)):
+    if FEMS_HOSTNAME.fullmatch(base_hostname(hostname)):
         return True
     for component in component_config.values():
         if component.get("factoryId") != _BACKEND_FACTORY:

@@ -109,8 +109,9 @@ class OpenEMSClient:
     async def read_edge_hostname(self, edge_id: str) -> str:
         """Return the hostname of the edge, which identifies it.
 
-        On multi edge backends, the edge ID is appended ("<hostname> <edge id>"), as
-        in OpenEMSEdge.hostname, see helpers.edge_identifier; helpers.base_hostname
+        On multi edge backends, the edge ID is appended ("<hostname> <edge id>"),
+        except for a FEMS, which is named by its unique FEMS number. The same as
+        OpenEMSEdge.hostname, see helpers.edge_identifier; helpers.base_hostname
         returns the hostname alone. Raise OpenEMSError if the edge does not respond.
         """
         reader = OpenEMSConfigReader(self.connection, edge_id)

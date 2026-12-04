@@ -11,15 +11,20 @@ from yarl import URL
 from .const import CONN_TYPES, ConnectionType
 
 SNAKE_REPLACE_PATTERN = re.compile(r"[^-a-zA-Z0-9]")
+# FENECON names each FEMS by its unique FEMS number
+FEMS_HOSTNAME = re.compile(r"fems\d+")
 
 
 def edge_identifier(hostname: str, edge_id: str, multi_edge: bool) -> str:
-    """Return the identifier of an edge: its hostname, plus the edge ID on multi edge backends.
+    """Return the identifier of an edge: its hostname, plus the edge ID if needed.
 
     Several edges of a multi edge backend may keep the same default hostname, the
-    edge ID keeps their identifiers apart ("<hostname> <edge id>").
+    edge ID keeps their identifiers apart ("<hostname> <edge id>"). A FEMS is named by
+    its unique FEMS number, so its identifier is the same on every connection type.
     """
-    return f"{hostname} {edge_id}" if multi_edge else hostname
+    if multi_edge and not FEMS_HOSTNAME.fullmatch(hostname):
+        return f"{hostname} {edge_id}"
+    return hostname
 
 
 def base_hostname(identifier: str) -> str:

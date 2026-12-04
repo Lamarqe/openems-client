@@ -90,10 +90,16 @@ async def test_read_edges() -> None:
 
 
 @pytest.mark.parametrize(
-    ("multi_edge", "hostname"),
-    [(False, "fems1"), (True, "fems1 0")],
+    ("multi_edge", "reported", "hostname"),
+    [
+        pytest.param(False, "fems1", "fems1", id="single_edge"),
+        pytest.param(True, "fems1", "fems1", id="multi_edge_fems"),
+        pytest.param(True, "openems", "openems 0", id="multi_edge_openems"),
+    ],
 )
-async def test_read_edge_hostname(multi_edge: bool, hostname: str) -> None:
+async def test_read_edge_hostname(
+    multi_edge: bool, reported: str, hostname: str
+) -> None:
     """The hostname identifies the edge, multi edge backends append the edge ID."""
     client = _client(multi_edge)
     await client.connect()
@@ -103,7 +109,7 @@ async def test_read_edge_hostname(multi_edge: bool, hostname: str) -> None:
         patch.object(
             OpenEMSConfigReader,
             "get_channel_values_via_websocket",
-            AsyncMock(return_value={"_host/Hostname": "fems1"}),
+            AsyncMock(return_value={"_host/Hostname": reported}),
         ),
     ):
         assert await client.read_edge_hostname("0") == hostname
@@ -180,11 +186,11 @@ async def test_create_backend_takes_over_connection() -> None:
     client = _client(multi_edge=True)
     await client.connect()
 
-    backend = client.create_backend("0", {"_host": {"Hostname": "fems1"}})
+    backend = client.create_backend("0", {"_host": {"Hostname": "openems"}})
 
     assert backend.connection is client.connection
     assert backend.multi_edge
-    assert backend.the_edge.hostname == "fems1 0"
+    assert backend.the_edge.hostname == "openems 0"
     await client.close()
     client.connection.stop.assert_not_awaited()
 
