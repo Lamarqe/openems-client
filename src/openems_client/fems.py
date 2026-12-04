@@ -8,6 +8,7 @@ from typing import Any
 from yarl import URL
 
 from .const import CONN_TYPE_LOCAL_FEMS, CONN_TYPE_WEB_FENECON
+from .helpers import base_hostname
 
 FENECON = "FENECON"
 FEMS_CHANGELOG_URL = "https://fenecon.de/fems-changelog"
@@ -39,7 +40,7 @@ def is_fems(
     """
     if connection_type in _FEMS_CONNECTION_TYPES:
         return True
-    if _FEMS_HOSTNAME.fullmatch(hostname.split(" ", 1)[0]):
+    if _FEMS_HOSTNAME.fullmatch(base_hostname(hostname)):
         return True
     for component in component_config.values():
         if component.get("factoryId") != _BACKEND_FACTORY:

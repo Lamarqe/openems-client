@@ -34,7 +34,14 @@ from .fems import (
     release_url,
     releases_between,
 )
-from .helpers import cancel_task, connection_url, to_bool, to_snake_case, wrap_jsonrpc
+from .helpers import (
+    cancel_task,
+    connection_url,
+    edge_identifier,
+    to_bool,
+    to_snake_case,
+    wrap_jsonrpc,
+)
 from .helpers_openems import (
     NumberExpression,
     OpenEMSAccessMode,
@@ -1133,8 +1140,7 @@ class OpenEMSEdge:
         self.is_fems: bool = is_fems(
             backend.connection.conn_type, self.hostname, component_config
         )
-        if self.backend.multi_edge:
-            self.hostname += " " + self.id
+        self.hostname = edge_identifier(self.hostname, self.id, self.backend.multi_edge)
         # last update state with versions, the range of the release notes
         self._update_state: SystemUpdateState | None = None
         # changelog of FEMS releases, by the latest version it was read for

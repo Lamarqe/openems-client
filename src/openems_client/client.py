@@ -13,6 +13,7 @@ from .connection import (
 )
 from .edge_config import EdgeConfigChange, edge_hostname
 from .exceptions import OpenEMSError
+from .helpers import edge_identifier
 from .openems import OpenEMSBackend
 
 
@@ -109,7 +110,8 @@ class OpenEMSClient:
         """Return the hostname of the edge, which identifies it.
 
         On multi edge backends, the edge ID is appended ("<hostname> <edge id>"), as
-        in OpenEMSEdge.hostname. Raise OpenEMSError if the edge does not respond.
+        in OpenEMSEdge.hostname, see helpers.edge_identifier; helpers.base_hostname
+        returns the hostname alone. Raise OpenEMSError if the edge does not respond.
         """
         reader = OpenEMSConfigReader(self.connection, edge_id)
         # the edge configuration is read to verify that the edge is running
@@ -118,9 +120,7 @@ class OpenEMSClient:
         hostname: str | None = data.get("_host/Hostname")
         if hostname is None:
             raise OpenEMSError("The edge did not report its hostname")
-        if self.login.multi_edge:
-            hostname += " " + edge_id
-        return hostname
+        return edge_identifier(hostname, edge_id, self.login.multi_edge)
 
     async def read_edge_config(self, edge_id: str) -> dict[str, Any]:
         """Read the components of the edge including their channels.

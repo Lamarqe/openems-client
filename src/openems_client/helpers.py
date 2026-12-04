@@ -13,6 +13,23 @@ from .const import CONN_TYPES, ConnectionType
 SNAKE_REPLACE_PATTERN = re.compile(r"[^-a-zA-Z0-9]")
 
 
+def edge_identifier(hostname: str, edge_id: str, multi_edge: bool) -> str:
+    """Return the identifier of an edge: its hostname, plus the edge ID on multi edge backends.
+
+    Several edges of a multi edge backend may keep the same default hostname, the
+    edge ID keeps their identifiers apart ("<hostname> <edge id>").
+    """
+    return f"{hostname} {edge_id}" if multi_edge else hostname
+
+
+def base_hostname(identifier: str) -> str:
+    """Return the hostname of an edge identifier, without the edge ID.
+
+    See edge_identifier, hostnames contain no spaces.
+    """
+    return identifier.split(" ", 1)[0]
+
+
 def connection_url(type: str, host: str | None = None) -> URL:
     "Construct URL for the given type and host."
     default_params: ConnectionType = CONN_TYPES[type]
