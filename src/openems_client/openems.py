@@ -99,6 +99,8 @@ class OpenEMSDataHandler:
         self.unit: str | None = info.unit
         self.quantity: Quantity | None = info.quantity
         self.cumulative: bool = info.cumulative
+        # the counter restarts at 0, eg per day or charging session
+        self._resets: bool = False
         if self.quantity is Quantity.ENERGY and not self.cumulative:
             # the unit Wh does not tell a counter from a capacity, see config/energy_channels.json
             match CONFIG.energy_kind(component.name, name):
@@ -106,6 +108,9 @@ class OpenEMSDataHandler:
                     self.quantity = Quantity.ENERGY_STORAGE
                 case "counter":
                     self.cumulative = True
+                case "resetting_counter":
+                    self.cumulative = True
+                    self._resets = True
         # a measured value with a unit, eg power; numbers without unit are codes, IDs or settings.
         # Other energy values, eg forecasts, are no measurement either.
         self.measurement: bool = (
@@ -205,6 +210,8 @@ class OpenEMSChannel(OpenEMSDataHandler):
             self.severity = severity(channel_json.get("level"))
         self.orig_json: dict[str, Any] = channel_json
         self._rest_update_task: asyncio.Task[None] | None = None
+        # last accepted value of a counter, kept while the channel has no value
+        self._last_counter_value: float | None = None
 
     def _channel_kind(self, channel_json: dict[str, Any]) -> ChannelKind:
         if channel_json.get("accessMode") == "WO":
@@ -234,10 +241,25 @@ class OpenEMSChannel(OpenEMSDataHandler):
                 self.handle_current_value(value)
             case ChannelKind.SENSOR if isinstance(value, int | float):
                 self.handle_current_value(
-                    value / self._divisor if self._divisor != 1 else value
+                    self._counter_value(
+                        value / self._divisor if self._divisor != 1 else value
+                    )
                 )
             case _:
                 self.handle_current_value(None)
+
+    def _counter_value(self, value: float) -> float:
+        """Return the last value instead of a decrease, see edge.set_ignore_counter_drops."""
+        if not self.cumulative or self._resets:
+            return value
+        if (
+            self.component.edge.ignore_counter_drops
+            and self._last_counter_value is not None
+            and value < self._last_counter_value
+        ):
+            return self._last_counter_value
+        self._last_counter_value = value
+        return value
 
     @property
     def value(self) -> ChannelValue:
@@ -1127,6 +1149,7 @@ class OpenEMSEdge:
         self._id: str = id
         # 0 forwards channel data immediately, >0 at most every N seconds
         self._forward_interval: int = 0
+        self._ignore_counter_drops: bool = False
         self._channel_data_forwarder: asyncio.Task[None] | None = None
         self._started: bool = False
         # connected and receiving channel data, see set_unavailable and currentData
@@ -1498,6 +1521,18 @@ class OpenEMSEdge:
                 edgeId=self._id, payload=edge_call
             )
         )
+
+    @property
+    def ignore_counter_drops(self) -> bool:
+        """Return True if counters keep their value when the edge reports a smaller one."""
+        return self._ignore_counter_drops
+
+    def set_ignore_counter_drops(self, enabled: bool) -> None:
+        """Keep the value of counters which only increase, if the edge reports a smaller one.
+
+        Counters which restart at 0, eg per day or charging session, are not affected.
+        """
+        self._ignore_counter_drops = enabled
 
     def set_forward_interval(self, seconds: int) -> None:
         """Forward channel data at most every N seconds, 0 forwards it immediately."""

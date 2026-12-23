@@ -108,12 +108,12 @@ class OpenEMSConfig:
 
     def energy_kind(
         self, component_name: str, channel_name: str
-    ) -> Literal["storage", "counter"] | None:
+    ) -> Literal["storage", "counter", "resetting_counter"] | None:
         """Return whether an energy channel is a stored energy or a counter."""
         for entry in self.energy_channels:
             if not re.fullmatch(entry["component_regexp"], component_name):
                 continue
-            for kind in ("storage", "counter"):
+            for kind in ("storage", "counter", "resetting_counter"):
                 if any(
                     re.fullmatch(pattern, channel_name)
                     for pattern in entry.get(kind, [])

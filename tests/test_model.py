@@ -457,6 +457,100 @@ async def test_energy_channel_kind(
     assert (handler.quantity, handler.cumulative, handler.measurement) == expected
 
 
+@pytest.mark.parametrize(
+    ("component", "channel", "unit", "ignore_counter_drops", "expected"),
+    [
+        pytest.param(
+            "batteryInverter0",
+            "PvETotal2",
+            "kWh",
+            True,
+            [5000, 5000, 6000],
+            id="lifetime_counter",
+        ),
+        pytest.param(
+            "_sum",
+            "EssDcChargeEnergy",
+            "Wh_Σ",
+            True,
+            [5000, 5000, 6000],
+            id="sigma",
+        ),
+        pytest.param(
+            "batteryInverter0",
+            "PvETotal2",
+            "kWh",
+            False,
+            [5000, 2000, 6000],
+            id="option_off",
+        ),
+        pytest.param(
+            "evcs0",
+            "EnergySession",
+            "Wh",
+            True,
+            [5000, 2000, 6000],
+            id="session",
+        ),
+        pytest.param(
+            "batteryInverter0",
+            "EDischargeDay3",
+            "kWh",
+            True,
+            [5000, 2000, 6000],
+            id="daily_counter",
+        ),
+        pytest.param(
+            "meter0", "ActivePower", "W", True, [5000, 2000, 6000], id="measurement"
+        ),
+    ],
+)
+async def test_ignore_counter_drops(
+    component: str,
+    channel: str,
+    unit: str,
+    ignore_counter_drops: bool,
+    expected: list[float],
+) -> None:
+    """Test only counters which never restart keep their value on a decrease."""
+    edge = _make_edge(
+        {
+            component: {
+                "properties": {},
+                "channels": [_channel(channel, "INTEGER", unit)],
+            }
+        }
+    )
+    edge.set_ignore_counter_drops(ignore_counter_drops)
+    assert edge.ignore_counter_drops is ignore_counter_drops
+    handler = edge.components[component].channels_of(ChannelKind.SENSOR)[0]
+    values = []
+    for value in (5000, 2000, 6000):
+        handler.handle_data_update(f"{component}/{channel}", value)
+        values.append(handler.value)
+    assert values == expected
+
+
+async def test_ignore_counter_drops_after_missing_value() -> None:
+    """Test a counter keeps its last value after the edge reported no value."""
+    edge = _make_edge(
+        {
+            "batteryInverter0": {
+                "properties": {},
+                "channels": [_channel("PvETotal2", "INTEGER", "kWh")],
+            }
+        }
+    )
+    edge.set_ignore_counter_drops(True)
+    handler = edge.components["batteryInverter0"].channels_of(ChannelKind.SENSOR)[0]
+    handler.handle_data_update("batteryInverter0/PvETotal2", 5000)
+    # eg on a connection loss
+    handler.handle_data_update("batteryInverter0/PvETotal2", None)
+    assert handler.value is None
+    handler.handle_data_update("batteryInverter0/PvETotal2", 0)
+    assert handler.value == 5000
+
+
 async def test_option_keys_and_values() -> None:
     """Test enum channels provide snake_case option keys as values."""
     edge = _make_edge(EVCS_CONFIG)

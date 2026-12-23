@@ -149,6 +149,14 @@ registered with `edge.add_version_listener(cb)`, which returns a function to
 remove it. The last known version stays valid while the edge is disconnected,
 and listeners are called when it changes, e.g. after a system update.
 
+### Counter drops
+
+With `edge.set_ignore_counter_drops(True)`, counters which only increase
+keep their last value if the edge reports a smaller one, until it reports a
+value which is not smaller. Counters which restart at 0, eg per day or charging
+session (`resetting_counter` in `config/energy_channels.json`), are not
+affected. The option is off by default.
+
 ### Channels
 
 Each component sorts its channels by `kind` (`openems_client.model.ChannelKind`):
