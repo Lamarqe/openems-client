@@ -9,15 +9,17 @@
     ],
     "counter": [
       "(Ct2|Pv)?ETotal\\w*",
-      "(Pv)?EDay\\w*",
-      "E(Load|Charge|Discharge)Day\\d*",
       "EBattery(Charge|Discharge)\\d*",
       "Tower\\d+Acc(Charge|Discharge)Energy"
+    ],
+    "resetting_counter": [
+      "(Pv)?EDay\\w*",
+      "E(Load|Charge|Discharge)Day\\d*"
     ]
   },
   {
     "component_regexp": "evcs\\d+",
-    "counter": [
+    "resetting_counter": [
       "EnergySession"
     ]
   }

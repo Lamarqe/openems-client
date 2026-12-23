@@ -99,6 +99,8 @@ class OpenEMSDataHandler:
         self.unit: str | None = info.unit
         self.quantity: Quantity | None = info.quantity
         self.cumulative: bool = info.cumulative
+        # the counter restarts at 0, eg per day or charging session
+        self.resets: bool = False
         if self.quantity is Quantity.ENERGY and not self.cumulative:
             # the unit Wh does not tell a counter from a capacity, see config/energy_channels.json
             match CONFIG.energy_kind(component.name, name):
@@ -106,6 +108,9 @@ class OpenEMSDataHandler:
                     self.quantity = Quantity.ENERGY_STORAGE
                 case "counter":
                     self.cumulative = True
+                case "resetting_counter":
+                    self.cumulative = True
+                    self.resets = True
         # a measured value with a unit, eg power; numbers without unit are codes, IDs or settings.
         # Other energy values, eg forecasts, are no measurement either.
         self.measurement: bool = (

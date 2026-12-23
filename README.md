@@ -178,6 +178,7 @@ Every channel provides:
 | `unit` | normalised unit, eg `Wh` for `Wh_Σ`, `°C` for `C` and `°dC` (values divided by 10); `None` without unit. OpenEMS reports properties without unit, the units of number properties come from `config/number_properties.json` |
 | `quantity` | `openems_client.model.Quantity`, eg `ENERGY`, `STATE_OF_CHARGE`. Stored energy like battery capacities is `ENERGY_STORAGE` (`config/energy_channels.json`) |
 | `cumulative` | the value is a counter which only increases or restarts at 0 (`_Σ` units, and the counters in `config/energy_channels.json`, eg energy per charging session) |
+| `resets` | the counter restarts at 0, eg per day or charging session (`resetting_counter` in `config/energy_channels.json`). Other counters only increase |
 | `measurement` | the value is measured, eg a power or temperature: it has a unit and is no counter. Numbers without unit are codes, IDs or settings, other energy values (eg forecasts) are no measurement either |
 | `primary` | one of the main channels of the component (`config/primary_channels.json`) |
 | `severity` | level of state channels which signal a problem |

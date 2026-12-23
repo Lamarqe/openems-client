@@ -374,66 +374,66 @@ async def test_number_property_units(
             "ess0",
             "Capacity",
             "Wh",
-            (Quantity.ENERGY_STORAGE, False, True),
+            (Quantity.ENERGY_STORAGE, False, True, False),
             id="capacity",
         ),
         pytest.param(
             "battery0",
             "Tower1RemainingEnergy",
             "Wh",
-            (Quantity.ENERGY_STORAGE, False, True),
+            (Quantity.ENERGY_STORAGE, False, True, False),
             id="remaining_energy",
         ),
         pytest.param(
-            "evcs0", "EnergySession", "Wh", (Quantity.ENERGY, True, False), id="session"
+            "evcs0", "EnergySession", "Wh", (Quantity.ENERGY, True, False, True), id="session"
         ),
         pytest.param(
             "batteryInverter0",
             "PvETotal2",
             "kWh",
-            (Quantity.ENERGY, True, False),
+            (Quantity.ENERGY, True, False, False),
             id="lifetime_counter",
         ),
         pytest.param(
             "batteryInverter0",
             "EDischargeDay3",
             "kWh",
-            (Quantity.ENERGY, True, False),
+            (Quantity.ENERGY, True, False, True),
             id="daily_counter",
         ),
         pytest.param(
             "battery0",
             "Tower0AccChargeEnergy",
             "Wh",
-            (Quantity.ENERGY, True, False),
+            (Quantity.ENERGY, True, False, False),
             id="accumulated_counter",
         ),
         pytest.param(
             "_sum",
             "EssDcChargeEnergy",
             "Wh_Σ",
-            (Quantity.ENERGY, True, False),
+            (Quantity.ENERGY, True, False, False),
             id="sigma",
         ),
         pytest.param(
             "ctrlGridOptimizedCharge0",
             "DelayChargePredictedEnergyLeft",
             "Wh",
-            (Quantity.ENERGY, False, False),
+            (Quantity.ENERGY, False, False, False),
             id="other_energy",
         ),
         pytest.param(
             "meter0",
             "EnergySession",
             "Wh",
-            (Quantity.ENERGY, False, False),
+            (Quantity.ENERGY, False, False, False),
             id="other_component",
         ),
         pytest.param(
             "meter0",
             "Capacity",
             "W",
-            (Quantity.POWER, False, True),
+            (Quantity.POWER, False, True, False),
             id="no_energy_unit",
         ),
     ],
@@ -442,9 +442,9 @@ async def test_energy_channel_kind(
     component: str,
     channel: str,
     unit: str,
-    expected: tuple[Quantity, bool, bool],
+    expected: tuple[Quantity, bool, bool, bool],
 ) -> None:
-    """Test energy channels are classified as stored energy, counter or other energy."""
+    """Test energy channels are classified as stored energy, (resetting) counter or other energy."""
     edge = _make_edge(
         {
             component: {
@@ -454,7 +454,12 @@ async def test_energy_channel_kind(
         }
     )
     handler = edge.components[component].channels_of(ChannelKind.SENSOR)[0]
-    assert (handler.quantity, handler.cumulative, handler.measurement) == expected
+    assert (
+        handler.quantity,
+        handler.cumulative,
+        handler.measurement,
+        handler.resets,
+    ) == expected
 
 
 async def test_option_keys_and_values() -> None:
