@@ -261,6 +261,11 @@ for period in periods:
 `SchedulePeriod`: the history of the day and the predictions, with powers in W,
 the battery mode (`EssMode`) and the prices per kWh. Unknown values are `None`.
 
+`period.handlers` holds the plan of each controller by component ID. Its
+`mode_key` is the option key of the mode channel of the controller (e.g.
+`surplus` for a wallbox), also for modes which `EssMode` does not know.
+Controllers are identified by their `factoryId`, not by their component ID.
+
 ### FEMS and release notes
 
 `edge.is_fems` is `True` for FEMS, the OpenEMS distribution of FENECON: for the

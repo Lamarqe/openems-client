@@ -1,11 +1,15 @@
 """Schedule of the energy scheduler of an edge."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .exceptions import OpenEMSError
+
+if TYPE_CHECKING:
+    from .openems import OpenEMSComponent
 
 
 class EssMode(StrEnum):
@@ -66,12 +70,27 @@ _TIME_OF_USE_MODES = {
     9: EssMode.DISCHARGE_CONSUMPTION,
     10: EssMode.FUSE_PROTECTION,
 }
-# component ID prefixes, the single ESS controller takes precedence
-_ESS_CONTROLLERS = (
-    ("ctrlEssSingle", _ESS_SINGLE_MODES),
-    ("ctrlEssTimeOfUseTariff", _TIME_OF_USE_MODES),
-)
-_EVSE_CONTROLLER = "ctrlEvse"
+_ESS_SINGLE_FACTORY = "Ess.Controller.Single"
+_TIME_OF_USE_FACTORY = "Controller.Ess.Time-Of-Use-Tariff"
+_EVSE_FACTORY = "Evse.Controller.Single"
+
+
+class _ModeSource(NamedTuple):
+    """Channel of a controller which has the same enum as its schedule mode."""
+
+    channel: str
+    # None if the mode is not a mode of the battery
+    ess_modes: dict[int, EssMode] | None = None
+
+
+# by factory ID, the response does not name the channel
+_MODE_SOURCES = {
+    _ESS_SINGLE_FACTORY: _ModeSource("ActualMode", _ESS_SINGLE_MODES),
+    _TIME_OF_USE_FACTORY: _ModeSource("StateMachine", _TIME_OF_USE_MODES),
+    _EVSE_FACTORY: _ModeSource("ActualMode"),
+}
+# the single ESS controller takes precedence, as in the OpenEMS UI
+_ESS_FACTORIES = (_ESS_SINGLE_FACTORY, _TIME_OF_USE_FACTORY)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,6 +98,10 @@ class ScheduleHandler:
     """Plan of a single controller, mode as reported by the edge."""
 
     mode: int | None = None
+    # option key of the mode channel of the controller, eg "surplus"
+    mode_key: str | None = None
+    # None if the component is not known
+    factory_id: str | None = None
     managed_consumption: float | None = None
 
 
@@ -117,27 +140,48 @@ def schedule_start(start: datetime) -> str:
     return start.isoformat().replace("+00:00", "Z")
 
 
-def parse_schedule(result: dict[str, Any]) -> list[SchedulePeriod]:
-    """Parse the result of getSchedule, raise OpenEMSError if it is unexpected."""
+def parse_schedule(
+    result: dict[str, Any], components: Mapping[str, OpenEMSComponent]
+) -> list[SchedulePeriod]:
+    """Parse the result of getSchedule, raise OpenEMSError if it is unexpected.
+
+    The components of the edge identify the controllers and name their modes.
+    """
     try:
-        return [_parse_period(entry) for entry in result["data"]]
+        return [_parse_period(entry, components) for entry in result["data"]]
     except (KeyError, TypeError, ValueError, AttributeError) as err:
         raise OpenEMSError("The edge returned an unexpected schedule") from err
 
 
-def _parse_period(entry: dict[str, Any]) -> SchedulePeriod:
+def _parse_handler(
+    handler: dict[str, Any], component: OpenEMSComponent | None
+) -> ScheduleHandler:
+    mode = handler.get("mode")
+    factory_id = component.factory_id if component else None
+    mode_key = None
+    source = _MODE_SOURCES.get(factory_id or "")
+    if component and source and mode is not None:
+        mode_key = component.option_key(source.channel, mode)
+    return ScheduleHandler(
+        mode=mode,
+        mode_key=mode_key,
+        factory_id=factory_id,
+        managed_consumption=handler.get("managedConsumption"),
+    )
+
+
+def _parse_period(
+    entry: dict[str, Any], components: Mapping[str, OpenEMSComponent]
+) -> SchedulePeriod:
     values: dict[str, Any] = entry.get("_sum") or {}
     handlers = {
-        handler["id"]: ScheduleHandler(
-            mode=handler.get("mode"),
-            managed_consumption=handler.get("managedConsumption"),
-        )
+        handler["id"]: _parse_handler(handler, components.get(handler["id"]))
         for handler in entry.get("eshs") or []
     }
     wallbox = [
         handler.managed_consumption
-        for component_id, handler in handlers.items()
-        if component_id.startswith(_EVSE_CONTROLLER)
+        for handler in handlers.values()
+        if handler.factory_id == _EVSE_FACTORY
         and handler.managed_consumption is not None
     ]
     return SchedulePeriod(
@@ -163,8 +207,9 @@ def _per_kwh(price: float | None) -> float | None:
 
 
 def _ess_mode(handlers: dict[str, ScheduleHandler]) -> EssMode | None:
-    for prefix, modes in _ESS_CONTROLLERS:
-        for component_id, handler in handlers.items():
-            if component_id.startswith(prefix) and handler.mode is not None:
+    for factory_id in _ESS_FACTORIES:
+        modes = _MODE_SOURCES[factory_id].ess_modes
+        for handler in handlers.values():
+            if modes and handler.factory_id == factory_id and handler.mode is not None:
                 return modes.get(handler.mode)
     return None
