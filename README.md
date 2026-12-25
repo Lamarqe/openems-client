@@ -249,6 +249,23 @@ error of the update request if the edge rejects it, and raises
 `OpenEMSTimeoutError` if the update did not finish within `timeout` seconds
 (default 900).
 
+### Schedule
+
+```python
+periods = await edge.get_schedule(datetime.now(UTC))
+for period in periods:
+    print(period.time, period.ess_mode, period.ess_soc, period.wallbox_power)
+```
+
+`get_schedule()` returns the plan of the energy scheduler as a list of
+`SchedulePeriod`: the history of the day and the predictions, with powers in W,
+the battery mode (`EssMode`) and the prices per kWh. Unknown values are `None`.
+
+`period.handlers` holds the plan of each controller by component ID. Its
+`mode_key` is the option key of the mode channel of the controller (e.g.
+`surplus` for a wallbox), also for modes which `EssMode` does not know.
+Controllers are identified by their `factoryId`, not by their component ID.
+
 ### FEMS and release notes
 
 `edge.is_fems` is `True` for FEMS, the OpenEMS distribution of FENECON: for the
