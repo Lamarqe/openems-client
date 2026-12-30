@@ -778,21 +778,30 @@ async def test_text_and_float_values() -> None:
     assert cpu_temperature.value is None
 
 
-def test_heat_pump_sg_ready_defaults() -> None:
-    """SG-Ready heat pump component and entities are primary, so enabled by default."""
-    for name in (
-        "_PropertyMode",
-        "_PropertyManualState",
-        "_PropertyAutomaticForceOnSoc",
-        "_PropertyAutomaticLockSoc",
-        "_PropertyAutomaticLockCtrlEnabled",
-        "_PropertyAutomaticLockGridBuyPower",
-        "_PropertyMinimumSwitchingTime",
-        "Status",
-    ):
-        assert CONFIG.is_primary_channel("ctrlIoHeatPump0", name), name
-    assert CONFIG.has_primary_channels("ctrlIoHeatPump0")
-    assert not CONFIG.has_primary_channels("ctrlDebugLog0")
+@pytest.mark.parametrize(
+    ("component", "channel", "is_primary", "has_primary"),
+    [
+        pytest.param("ctrlFoo0", "Status", True, True, id="listed_channel"),
+        pytest.param("ctrlFoo0", "Other", False, True, id="unlisted_channel"),
+        pytest.param("ctrlFoo0Bar", "Status", False, False, id="partial_match"),
+        pytest.param("ctrlBar0", "Status", False, False, id="unknown_component"),
+    ],
+)
+def test_primary_channels(
+    monkeypatch: pytest.MonkeyPatch,
+    component: str,
+    channel: str,
+    is_primary: bool,
+    has_primary: bool,
+) -> None:
+    """Primary channels need a listed channel and a full component name match."""
+    monkeypatch.setattr(
+        CONFIG,
+        "primary_channels",
+        [{"component_regexp": r"ctrlFoo\d+", "channels": ["Status"]}],
+    )
+    assert CONFIG.is_primary_channel(component, channel) is is_primary
+    assert CONFIG.has_primary_channels(component) is has_primary
 
 
 def test_to_snake_case_matches_translation_key_format() -> None:

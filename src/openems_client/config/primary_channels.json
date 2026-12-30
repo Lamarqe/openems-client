@@ -87,6 +87,16 @@
     ]
   },
   {
+    "component_regexp": "ctrlIoHeatingElement\\d+",
+    "channels": [
+      "Status",
+      "_PropertyDefaultLevel",
+      "_PropertyEndTime",
+      "_PropertyMinTime",
+      "_PropertyMode"
+    ]
+  },
+  {
     "component_regexp": "ctrlIoHeatPump\\d+",
     "channels": [
       "Status",
