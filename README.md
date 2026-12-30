@@ -249,6 +249,37 @@ error of the update request if the edge rejects it, and raises
 `OpenEMSTimeoutError` if the update did not finish within `timeout` seconds
 (default 900).
 
+### Schedule
+
+```python
+periods = await edge.get_energy_schedule(datetime.now(ZoneInfo("Europe/Berlin")))
+for period in periods:
+    print(period.time, period.ess_mode, period.ess_soc, period.wallbox_power)
+```
+
+`get_energy_schedule()` returns the plan of the energy scheduler as a list of
+`SchedulePeriod`: the history and the predictions, with powers in W, the battery
+mode (`EssMode`) and the prices per kWh. Unknown values are `None`.
+
+The edge starts at the beginning of the day of `start` in the time zone of
+`start`, so pass a time in the local time zone of the edge, not in UTC. It
+returns the periods up to the end of the day 24 hours later, or 24 hours for a
+`start` at midnight. The edge only gets the UTC offset of `start`, so on days
+with a daylight saving time change these 24 hours are one hour shorter or longer
+than the local day.
+
+`period.type` is `PeriodType.HISTORY` for measured periods of 5 minutes and
+`PeriodType.PREDICTION` for predicted periods of 15 minutes; `period.duration`
+holds the length, e.g. to convert power into energy in Wh
+(`power * (duration / timedelta(hours=1))`). For a `start` on a future day the
+edge may return no modes, as it looks them up by time including the time zone of
+the request.
+
+`period.handlers` holds the plan of each controller by component ID. Its
+`mode_key` is the option key of the mode channel of the controller (e.g.
+`surplus` for a wallbox), also for modes which `EssMode` does not know.
+Controllers are identified by their `factoryId`, not by their component ID.
+
 ### FEMS and release notes
 
 `edge.is_fems` is `True` for FEMS, the OpenEMS distribution of FENECON: for the

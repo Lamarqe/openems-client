@@ -4,7 +4,7 @@ from abc import abstractmethod
 import asyncio
 from collections.abc import Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import time
+from datetime import datetime, time
 import logging
 import math
 import re
@@ -57,6 +57,7 @@ from .model import (
     severity,
     unit_info,
 )
+from .schedule import SchedulePeriod, parse_schedule, schedule_start
 from .system_update import SystemUpdateState, UpdateStatus, parse_system_update_state
 
 _LOGGER = logging.getLogger(__name__)
@@ -216,6 +217,10 @@ class OpenEMSChannel(OpenEMSDataHandler):
         self._rest_update_task: asyncio.Task[None] | None = None
         # last accepted value of a counter, kept while the channel has no value
         self._last_counter_value: float | None = None
+
+    def option_key(self, value: int) -> str | None:
+        """Return the option key of an enum value, None if it has none."""
+        return self._option_keys_by_value.get(value)
 
     def _channel_kind(self, channel_json: dict[str, Any]) -> ChannelKind:
         if channel_json.get("accessMode") == "WO":
@@ -1009,6 +1014,13 @@ class OpenEMSComponent:
             )
         )
 
+    def option_key(self, channel_id: str, value: int) -> str | None:
+        """Return the option key of an enum value of a channel, None if unknown."""
+        for channel in self._channels:
+            if isinstance(channel, OpenEMSChannel) and channel.name == channel_id:
+                return channel.option_key(value)
+        return None
+
     @property
     def channels(self) -> list[OpenEMSDataHandler]:
         """Return all channels of the component, including derived channels."""
@@ -1383,6 +1395,30 @@ class OpenEMSEdge:
         if state.installed_version is not None:
             self._update_state = state
         return state
+
+    async def get_energy_schedule(self, start: datetime) -> list[SchedulePeriod]:
+        """Return the schedule of the energy scheduler, as shown in the OpenEMS UI.
+
+        The edge returns the periods from the start of the day of "start", in the
+        time zone of "start", up to the end of the day 24 hours after "start". A
+        "start" at midnight returns 24 hours, which differ from the local day by one
+        hour on days with a daylight saving time change: the edge only gets the UTC
+        offset of "start". Raise ValueError if "start" has no time zone.
+
+        For a "start" on a future day the edge may return no modes (ess_mode and
+        handlers empty): it looks up the planned modes by time including the time
+        zone, which then comes from the request. A "start" of now is not affected.
+        """
+        schedule_call = wrap_jsonrpc("getSchedule", **{"from": schedule_start(start)})
+        edge_call = wrap_jsonrpc(
+            "componentJsonApi", componentId="_energy", payload=schedule_call
+        )
+        response = await backend_call(
+            self.backend.connection.rpc_server.edgeRpc(
+                edgeId=self._id, payload=edge_call
+            )
+        )
+        return parse_schedule(response["payload"]["result"], self.components)
 
     @property
     def manufacturer(self) -> str | None:
